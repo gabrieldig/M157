@@ -1,57 +1,26 @@
 # =====================================================================
-# Vorlage für terraform.tfvars
+# Vorlage für terraform.tfvars (persönliche Einstellungen)
 #
 #   cp terraform.tfvars.example terraform.tfvars
 #
-# Danach die <PLATZHALTER> durch eigene Werte ersetzen.
-# terraform.tfvars wird von Git ignoriert – diese Vorlage nicht.
+# Danach die <PLATZHALTER> ersetzen. terraform.tfvars wird von Git
+# ignoriert. Die VM-Liste steht NICHT hier, sondern in vms.auto.tfvars.
 # =====================================================================
 
 # Subscription-ID:  az account show --query id -o tsv
 subscription_id = "<DEINE-SUBSCRIPTION-ID>"
 
-# Region – nur die in deiner Subscription erlaubten
+# Region – nur die in der Subscription erlaubten
 # (Portal → Policy → Zuweisungen → "Allowed resource deployment regions")
 # TBZ Azure for Students: italynorth, norwayeast, spaincentral, austriaeast, belgiumcentral
 location = "<REGION>"
-
-# Optional: Präfix für Ressourcennamen (rg-<prefix>, vnet-<prefix> …)
-# prefix = "m157"
-
-# Optional: Admin-Benutzer (nicht "admin" oder "administrator")
-# admin_username = "azureuser"
-
-# Optional: Pfad zum öffentlichen SSH-Key für Linux-VMs
-# ssh_public_key_path = "~/.ssh/id_ed25519.pub"
 
 # Wer darf per SSH/RDP verbinden – eigene öffentliche IP mit /32
 # (herausfinden: https://ifconfig.me)
 allowed_source_ip = "<DEINE-IP>/32"
 
-# Optional: tägliches Auto-Shutdown (HHMM)
-# shutdown_time = "1900"
-
-# ---------------------------------------------------------------------
-# VMs – ein Eintrag pro VM, Name = Schlüssel (max. 15 Zeichen)
-#
-#   size       VM-Grösse, z.B. Standard_B1s, Standard_B2s, Standard_B2ms
-#   image      ubuntu2404 | debian12 | win2022 | win2025
-#   disk_gb    optional, OS-Disk in GB (Windows mind. 127, leer = Standard)
-#   public_ip  optional, true/false (Standard: true)
-#   cloud_init optional, nur Linux: Pfad zu einer cloud-init-Datei
-# ---------------------------------------------------------------------
-vms = {
-  "<LINUX-VM-NAME>" = {
-    size  = "<VM-GROESSE>"      # z.B. Standard_B1s
-    image = "<LINUX-IMAGE>"     # ubuntu2404 oder debian12
-    # disk_gb    = 30
-    # public_ip  = true
-    # cloud_init = "cloud-init/<DATEI>.yaml"
-  }
-
-  "<WINDOWS-VM-NAME>" = {
-    size  = "<VM-GROESSE>"      # Windows mind. Standard_B2s
-    image = "<WINDOWS-IMAGE>"   # win2022 oder win2025
-    # public_ip = true
-  }
-}
+# Optional:
+# prefix              = "m157"                   # Namen: rg-<prefix>, vnet-<prefix> …
+# admin_username      = "azureuser"              # nicht "admin" / "administrator"
+# ssh_public_key_path = "~/.ssh/id_ed25519.pub"  # für Linux-VMs
+# shutdown_time       = "1900"                   # tägliches Auto-Shutdown (HHMM)

@@ -17,7 +17,9 @@ provider "azurerm" {
   subscription_id = var.subscription_id # ab azurerm 4.x Pflicht
 }
 
-# ---------------- Variablen ----------------
+# =====================================================================
+# Variablen
+# =====================================================================
 
 variable "subscription_id" {
   type = string
@@ -25,7 +27,7 @@ variable "subscription_id" {
 
 variable "location" {
   type        = string
-  description = "Muss eine der erlaubten Regionen deiner Student-Subscription sein"
+  description = "Muss eine der erlaubten Regionen der Student-Subscription sein"
   default     = "italynorth"
 
   validation {
@@ -61,23 +63,50 @@ variable "shutdown_time" {
   default     = "1900"
 }
 
-# Hier werden die VMs vordefiniert – neue VM = neuer Eintrag
+# VM-Liste – steht in vms.auto.tfvars (wird ins Git committet)
 variable "vms" {
   type = map(object({
-    size       = string
-    image      = string           # Schlüssel aus local.images
-    disk_gb    = optional(number) # leer = Standard des Images (Windows: 127)
+    template   = string            # small | medium | large
+    image      = string            # ubuntu2404 | debian12 | win2022 | win2025
+    disk_gb    = optional(number)  # leer = Standard des Images (Windows: 127)
     public_ip  = optional(bool, true)
-    cloud_init = optional(string)  # nur Linux: Pfad zu einer cloud-init-Datei
+    cloud_init = optional(string)  # nur Linux; leer = cloud-init/default.yaml
   }))
+  default = {}
 
   validation {
-    condition     = alltrue([for k, _ in var.vms : length(k) <= 15])
-    error_message = "VM-Namen dürfen max. 15 Zeichen haben (Windows-Computername)."
+    condition     = alltrue([for k, _ in var.vms : length(k) <= 15 && can(regex("^[a-z0-9-]+$", k))])
+    error_message = "VM-Namen: max. 15 Zeichen, nur Kleinbuchstaben, Zahlen und Bindestrich."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.vms) : contains(["small", "medium", "large"], v.template)])
+    error_message = "template muss small, medium oder large sein."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.vms) : contains(["ubuntu2404", "debian12", "win2022", "win2025"], v.image)])
+    error_message = "image muss ubuntu2404, debian12, win2022 oder win2025 sein."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.vms) : !(startswith(v.image, "win") && v.template == "small")])
+    error_message = "Windows braucht mind. die Vorlage medium (small hat nur 1 GB RAM)."
   }
 }
 
+# =====================================================================
+# Vorlagen und Images
+# =====================================================================
+
 locals {
+  # Feste VM-Vorlagen gemäss Ziel Z2
+  vm_templates = {
+    small  = "Standard_B1s"  # 1 vCPU, 1 GB RAM
+    medium = "Standard_B2s"  # 2 vCPU, 4 GB RAM
+    large  = "Standard_B2ms" # 2 vCPU, 8 GB RAM
+  }
+
   images = {
     ubuntu2404 = {
       os        = "linux"
@@ -107,6 +136,8 @@ locals {
 
   linux_vms   = { for k, v in var.vms : k => v if local.images[v.image].os == "linux" }
   windows_vms = { for k, v in var.vms : k => v if local.images[v.image].os == "windows" }
+
+  default_cloud_init = "${path.module}/cloud-init/default.yaml"
 }
 
 # Windows-Passwort wird generiert, nicht im Code gespeichert
@@ -120,7 +151,9 @@ resource "random_password" "windows" {
   min_special      = 2
 }
 
-# ---------------- Netzwerk ----------------
+# =====================================================================
+# Netzwerk (gemeinsam für alle VMs)
+# =====================================================================
 
 resource "azurerm_resource_group" "rg" {
   name     = "rg-${var.prefix}"
@@ -176,7 +209,9 @@ resource "azurerm_subnet_network_security_group_association" "assoc" {
   network_security_group_id = azurerm_network_security_group.nsg.id
 }
 
-# ---------------- NIC + Public IP (für alle VMs) ----------------
+# =====================================================================
+# NIC + Public IP (pro VM)
+# =====================================================================
 
 resource "azurerm_public_ip" "pip" {
   for_each            = { for k, v in var.vms : k => v if v.public_ip }
@@ -201,14 +236,16 @@ resource "azurerm_network_interface" "nic" {
   }
 }
 
-# ---------------- Linux-VMs ----------------
+# =====================================================================
+# Linux-VMs (Grundkonfiguration über Cloud-Init)
+# =====================================================================
 
 resource "azurerm_linux_virtual_machine" "vm" {
   for_each              = local.linux_vms
   name                  = each.key
   location              = azurerm_resource_group.rg.location
   resource_group_name   = azurerm_resource_group.rg.name
-  size                  = each.value.size
+  size                  = local.vm_templates[each.value.template]
   admin_username        = var.admin_username
   network_interface_ids = [azurerm_network_interface.nic[each.key].id]
 
@@ -230,10 +267,16 @@ resource "azurerm_linux_virtual_machine" "vm" {
     version   = "latest"
   }
 
-  custom_data = each.value.cloud_init != null ? base64encode(file(each.value.cloud_init)) : null
+  custom_data = base64encode(file(coalesce(each.value.cloud_init, local.default_cloud_init)))
+
+  tags = {
+    template = each.value.template
+  }
 }
 
-# ---------------- Windows-VMs ----------------
+# =====================================================================
+# Windows-VMs
+# =====================================================================
 
 resource "azurerm_windows_virtual_machine" "vm" {
   for_each              = local.windows_vms
@@ -241,7 +284,7 @@ resource "azurerm_windows_virtual_machine" "vm" {
   computer_name         = each.key
   location              = azurerm_resource_group.rg.location
   resource_group_name   = azurerm_resource_group.rg.name
-  size                  = each.value.size
+  size                  = local.vm_templates[each.value.template]
   admin_username        = var.admin_username
   admin_password        = random_password.windows.result
   network_interface_ids = [azurerm_network_interface.nic[each.key].id]
@@ -249,7 +292,7 @@ resource "azurerm_windows_virtual_machine" "vm" {
 
   os_disk {
     caching              = "ReadWrite"
-    storage_account_type = "Standard_LRS" # StandardSSD_LRS = flüssigeres RDP, etwas teurer
+    storage_account_type = "Standard_LRS"
     disk_size_gb         = each.value.disk_gb
   }
 
@@ -259,9 +302,15 @@ resource "azurerm_windows_virtual_machine" "vm" {
     sku       = local.images[each.value.image].sku
     version   = "latest"
   }
+
+  tags = {
+    template = each.value.template
+  }
 }
 
-# ---------------- Auto-Shutdown (alle VMs) ----------------
+# =====================================================================
+# Auto-Shutdown (alle VMs)
+# =====================================================================
 
 locals {
   all_vm_ids = merge(
@@ -283,14 +332,19 @@ resource "azurerm_dev_test_global_vm_shutdown_schedule" "shutdown" {
   }
 }
 
-# ---------------- Ausgaben ----------------
+# =====================================================================
+# Ausgaben (Zugangsdaten für den Kunden)
+# =====================================================================
 
 output "linux_vms" {
   value = {
     for k, vm in azurerm_linux_virtual_machine.vm : k => {
-      private = vm.private_ip_address
-      public  = vm.public_ip_address
-      ssh     = vm.public_ip_address != "" ? "ssh ${var.admin_username}@${vm.public_ip_address}" : null
+      vorlage  = var.vms[k].template
+      groesse  = vm.size
+      benutzer = var.admin_username
+      private  = vm.private_ip_address
+      public   = vm.public_ip_address
+      ssh      = vm.public_ip_address != "" ? "ssh ${var.admin_username}@${vm.public_ip_address}" : null
     }
   }
 }
@@ -298,9 +352,12 @@ output "linux_vms" {
 output "windows_vms" {
   value = {
     for k, vm in azurerm_windows_virtual_machine.vm : k => {
-      private = vm.private_ip_address
-      public  = vm.public_ip_address
-      rdp     = vm.public_ip_address != "" ? "mstsc /v:${vm.public_ip_address}" : null
+      vorlage  = var.vms[k].template
+      groesse  = vm.size
+      benutzer = var.admin_username
+      private  = vm.private_ip_address
+      public   = vm.public_ip_address
+      rdp      = vm.public_ip_address != "" ? "mstsc /v:${vm.public_ip_address}" : null
     }
   }
 }

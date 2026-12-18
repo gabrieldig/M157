@@ -1,0 +1,20 @@
+#cloud-config
+# Standard-Grundkonfiguration für alle Linux-VMs.
+# Benutzer und SSH-Key setzt Azure beim ersten Start (admin_username / admin_ssh_key).
+
+timezone: Europe/Zurich
+
+# Paketquellen aktualisieren und alle Updates installieren
+package_update: true
+package_upgrade: true
+package_reboot_if_required: true
+
+packages:
+  - unattended-upgrades   # Sicherheitsupdates automatisch
+  - curl
+  - htop
+
+runcmd:
+  - systemctl enable --now unattended-upgrades
+
+final_message: "Cloud-Init fertig nach $UPTIME Sekunden"
