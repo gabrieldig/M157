@@ -1,0 +1,44 @@
+# Terraform-Arbeitsordner (Provider-Plugins, Module)
+.terraform/
+
+# State-Dateien: enthalten IPs, IDs und das Windows-Passwort im Klartext
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Crash-Logs
+crash.log
+crash.*.log
+
+# Variablen mit eigenen Werten (Subscription-ID usw.)
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Gespeicherte Pläne
+*.tfplan
+tfplan
+
+# Lokale Overrides
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# CLI-Konfiguration
+.terraformrc
+terraform.rc
+
+# SSH-Keys, falls versehentlich im Projektordner
+*.pem
+id_rsa*
+id_ed25519*
+
+# Betriebssystem / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Die Lock-Datei (.terraform.lock.hcl) wird bewusst NICHT ignoriert,
+# damit alle im Team dieselben Provider-Versionen nutzen.
